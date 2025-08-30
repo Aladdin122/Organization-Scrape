@@ -1,0 +1,897 @@
+{
+  "name": "Organization Scrape",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const rawInputItem = $input.first().json;\n\nlet finalParsedJson;\n\n// Helper function to shuffle an array (Fisher-Yates algorithm)\nfunction shuffleArray(array) {\n    for (let i = array.length - 1; i > 0; i--) {\n        const j = Math.floor(Math.random() * (i + 1));\n        [array[i], array[j]] = [array[j], array[i]]; // Swap elements\n    }\n    return array;\n}\n\n// --- Adapt to AI Agent's varying output format ---\nlet aiOutputContent;\nif (typeof rawInputItem === 'object' && rawInputItem !== null && typeof rawInputItem.output === 'string') {\n    aiOutputContent = rawInputItem.output;\n} else if (typeof rawInputItem === 'string') {\n    aiOutputContent = rawInputItem;\n} else if (typeof rawInputItem === 'object' && rawInputItem !== null) {\n    // If the AI directly outputs a valid JSON object, use it\n    finalParsedJson = rawInputItem;\n} else {\n    console.error(\"AI Agent output format unexpected or missing content:\", rawInputItem);\n    throw new Error(\"AI Agent output is not in the expected format for parsing.\");\n}\n\n// Only attempt string cleaning/parsing if aiOutputContent holds a string that needs it\nif (typeof aiOutputContent === 'string' && aiOutputContent.trim() !== '') {\n    let cleanedJsonString = aiOutputContent;\n\n    const jsonStartIndex = cleanedJsonString.indexOf('{');\n    const jsonEndIndex = cleanedJsonString.lastIndexOf('}');\n\n    if (jsonStartIndex !== -1 && jsonEndIndex !== -1 && jsonEndIndex > jsonStartIndex) {\n        cleanedJsonString = cleanedJsonString.substring(jsonStartIndex, jsonEndIndex + 1);\n    } else {\n        throw new Error(\"AI output did not contain a parseable JSON object structure.\");\n    }\n    \n    cleanedJsonString = cleanedJsonString.trim();\n\n    try {\n        finalParsedJson = JSON.parse(cleanedJsonString);\n    } catch (e) {\n        throw new Error(\"AI output could not be parsed to valid JSON: \" + e.message);\n    }\n} else if (!finalParsedJson) {\n    throw new Error(\"AI output is empty or not a valid format after initial checks.\");\n}\n\n\n// --- Parameter Processing and URL Construction ---\n\n// Process all array parameters: Filter, Shuffle, then Slice\n// EDITED: Added \"q_organization_keyword_tags\" to this list.\nconst arrayParamKeys = [\n    \"q_organization_keyword_tags\",\n    \"person_titles\",\n    \"person_seniorities\",\n    \"organization_locations\",\n    \"organization_num_employees_ranges\"\n];\n\n// EDITED: Added a limit for keywords.\nconst arrayLimits = {\n    \"q_organization_keyword_tags\": 10, // Max 10 keywords\n    \"person_titles\": 8, // Max 8 titles\n    \"person_seniorities\": 5, // Max 5 seniorities\n    \"organization_locations\": 3, // Max 3 locations\n    \"organization_num_employees_ranges\": 3 // Max 3 employee ranges\n};\n\nfor (const key of arrayParamKeys) {\n    if (Array.isArray(finalParsedJson[key])) {\n        let currentArray = finalParsedJson[key].filter(item => typeof item === 'string' && item.trim() !== '');\n        currentArray = shuffleArray(currentArray); // Shuffle the array\n        finalParsedJson[key] = currentArray.slice(0, arrayLimits[key] || 100); // Slice to apply limit\n    } else {\n        finalParsedJson[key] = []; // Ensure it's an empty array if not present or not an array\n    }\n}\n\n// Pagination parameters\nfinalParsedJson.page = Number(finalParsedJson.page) || 1;\nfinalParsedJson.per_page = Number(finalParsedJson.per_page) || 100;\n\n// --- Construct the final URL Query String for HTTP Request ---\nconst queryParams = [];\n\nfunction encodeQueryValue(value) {\n    return encodeURIComponent(value);\n}\n\n// EDITED: Removed the special block for q_keywords. The loop below now handles it.\n\n// Add array parameters (using [] syntax for repeated parameters)\nfor (const paramName of arrayParamKeys) {\n    if (finalParsedJson[paramName] && finalParsedJson[paramName].length > 0) {\n        for (const item of finalParsedJson[paramName]) {\n            queryParams.push(`${paramName}[]=${encodeQueryValue(item)}`);\n        }\n    }\n}\n\n// Add pagination\nqueryParams.push(`page=${encodeQueryValue(finalParsedJson.page)}`);\nqueryParams.push(`per_page=${encodeQueryValue(finalParsedJson.per_page)}`);\n\nfinalParsedJson.constructedQueryString = queryParams.join('&');\nconst topic = finalParsedJson['Research Topic'] || 'UnknownTopic';\nfinalParsedJson.uniqueResearchId = topic + '-' + new Date().getTime();\n\n\n\nreturn [{ json: finalParsedJson }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -816,
+        336
+      ],
+      "id": "ba32e3f3-0528-452e-97d5-ce93726f47be",
+      "name": "Code - Clean AI Output"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"11,20\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 1,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        48
+      ],
+      "id": "fef619f7-649f-4f9a-a2bd-f467e7c983d4",
+      "name": "HTTP Request2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        48
+      ],
+      "id": "24b57200-9bb0-4065-ab10-c4dbbe112e0e",
+      "name": "Code - Process Apollo Data2",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"1,10\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 1,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        -144
+      ],
+      "id": "65b7bddd-50ef-466c-8cf7-cc364791f14f",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        -144
+      ],
+      "id": "785467da-15c1-4677-9216-c9b99ede271e",
+      "name": "Code - Process Apollo Data",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"1,10\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 2,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        240
+      ],
+      "id": "9291dc1c-0f75-49d7-86de-1886e7f93135",
+      "name": "HTTP Request8",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        240
+      ],
+      "id": "97f2a02a-caae-4dbc-8a24-72ee2c1de0cf",
+      "name": "Code - Process Apollo Data8",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"11,20\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 2,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        432
+      ],
+      "id": "b45e9b0b-b82a-4ca3-966c-4ecd281c7b4d",
+      "name": "HTTP Request9",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        432
+      ],
+      "id": "0bbebbf3-f3a0-41b9-9ab1-0cdc87cfefeb",
+      "name": "Code - Process Apollo Data9",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"11,20\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 3,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        624
+      ],
+      "id": "bc34eadb-e39e-4826-baf2-88dd89eb992e",
+      "name": "HTTP Request14",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        624
+      ],
+      "id": "5cd2beb7-89e2-42c5-aff0-32386f56a12e",
+      "name": "Code - Process Apollo Data14",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"1,10\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 3,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -592,
+        816
+      ],
+      "id": "4c18128c-70da-4d66-9b12-84698c5d320a",
+      "name": "HTTP Request15",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        816
+      ],
+      "id": "6e9c3a89-fa64-4984-97c4-fab637874919",
+      "name": "Code - Process Apollo Data15",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert market research assistant specializing in generating precise JSON query payloads for the Apollo.io API. Your single task is to analyze the provided research topic and keywords, and then directly output a valid JSON object.\n\n**Research Topic:**\n{{ $json['Research Topic'] }}\n\n**User Keywords:**\n{{ $json['Search Keywords'] }}\n\n---\n**CRITICAL OUTPUT RULES:**\n\n1.  **YOUR ENTIRE RESPONSE MUST BE A VALID JSON OBJECT AND NOTHING ELSE.**\n2.  Do not include any text, explanations, or conversational phrases like \"Here is the JSON...\".\n3.  Do not wrap the JSON in markdown fences, such as ` ```json ... ``` `.\n4.  Your response must begin with an opening curly brace `{` and end with a closing curly brace `}`.\n\n---\n**PARAMETER INSTRUCTIONS:**\n\n* **For 'q_organization_keyword_tags':**\n    * Analyze the 'Research Topic' and the 'User Keywords'.\n    * Generate a comprehensive list of 20 similar and highly relevant keywords to maximize search results.\n\n* **For 'organization_locations':**\n    * Extract specific countries, states, or cities from the 'Research Topic'.\n    * If no location is mentioned, default to `[\"United States\"]`.\n\n* **For 'organization_num_employees_ranges':**\n    * Include a broad spectrum of employee ranges: `[\"1-10\", \"11-50\", \"51-200\", \"201-500\"]`.\n\n---\n**EXAMPLE OUTPUT:**\n\nFor Topic \"Marketing Agencies in the UK\" and Keywords \"Marketing, Advertising\":\n```json\n{\n  \"q_organization_keyword_tags\": [\"Marketing\", \"Advertising\", \"Digital Marketing\", \"SEO\", \"Public Relations\", \"Social Media Agency\"],\n  \"organization_locations\": [\"United Kingdom\"],\n  \"organization_num_employees_ranges\": [\"1-10\", \"11-50\", \"51-200\", \"201-500\"]\n}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        -1168,
+        336
+      ],
+      "id": "596df811-9b28-41cc-bedc-f1476f85dcbf",
+      "name": "AI Agent - KeywordGen"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -1104,
+        560
+      ],
+      "id": "22285458-62d3-42e2-afca-784fa96b22d2",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "WdN7Hrhri185NY8l",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "Research Topic"
+            },
+            {
+              "name": "Search Keywords"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1392,
+        336
+      ],
+      "id": "5dc52467-90c1-468a-ae78-8fa81a9e36ba",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "options": {
+          "fileName": "={{ $('When Executed by Another Workflow').item.json['Research Topic'] + ' - Apollo Data - ' + new Date().toISOString().slice(0, 10) + '.csv' }}",
+          "headerRow": true
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        80,
+        336
+      ],
+      "id": "a62089b7-7927-4a54-bbfa-239f2a89787c",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "=data",
+        "name": "=",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "https://drive.google.com/drive/u/5/folders/1BpZGWZFaJJaUlvekzam_zRsupJc5Fpvu",
+          "mode": "url"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        304,
+        336
+      ],
+      "id": "1c8205f1-fe80-4915-9aac-8fc0d2b86dd4",
+      "name": "Upload file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "0Ik6XHDmNVxwJiTm",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "numberInputs": 10
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -144,
+        272
+      ],
+      "id": "73a21e30-26f4-4b03-93a3-33aa58fc4b35",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"11,20\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 4,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -608,
+        1040
+      ],
+      "id": "30c3ec30-8fdf-42ae-bc6a-fce56b799dc7",
+      "name": "HTTP Request16",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -384,
+        1040
+      ],
+      "id": "518fd932-3b60-4922-a6c3-58b5c0ea2968",
+      "name": "Code - Process Apollo Data16",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"1,10\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 4,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -608,
+        1232
+      ],
+      "id": "ed2a8c91-0933-4486-9fa6-bf83b4ee5bf1",
+      "name": "HTTP Request17",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -384,
+        1232
+      ],
+      "id": "f150bfa9-50b2-4d84-995d-ba0f9520ce04",
+      "name": "Code - Process Apollo Data17",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"11,20\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 5,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -624,
+        1456
+      ],
+      "id": "414f5035-7839-4d0f-9ce1-2da1caa20dad",
+      "name": "HTTP Request18",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        1456
+      ],
+      "id": "76a2c3f2-36ac-4a1b-b503-ca53dbcac077",
+      "name": "Code - Process Apollo Data18",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apollo.io/api/v1/mixed_companies/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_keyword_tags\": [\n    \"{{ $json.q_organization_keyword_tags[0] }}\",\n    \"{{ $json.q_organization_keyword_tags[1] }}\",\n    \"{{ $json.q_organization_keyword_tags[2] }}\",\n    \"{{ $json.q_organization_keyword_tags[3] }}\",\n    \"{{ $json.q_organization_keyword_tags[4] }}\",\n    \"{{ $json.q_organization_keyword_tags[5] }}\",\n    \"{{ $json.q_organization_keyword_tags[6] }}\",\n    \"{{ $json.q_organization_keyword_tags[7] }}\",\n    \"{{ $json.q_organization_keyword_tags[8] }}\",\n    \"{{ $json.q_organization_keyword_tags[9] }}\",\n    \"{{ $json.q_organization_keyword_tags[10] }}\",\n    \"{{ $json.q_organization_keyword_tags[11] }}\",\n    \"{{ $json.q_organization_keyword_tags[12] }}\",\n    \"{{ $json.q_organization_keyword_tags[13] }}\",\n    \"{{ $json.q_organization_keyword_tags[14] }}\",\n    \"{{ $json.q_organization_keyword_tags[15] }}\",\n    \"{{ $json.q_organization_keyword_tags[16] }}\",\n    \"{{ $json.q_organization_keyword_tags[17] }}\",\n    \"{{ $json.q_organization_keyword_tags[18] }}\",\n    \"{{ $json.q_organization_keyword_tags[19] }}\"\n  ],\n  \"organization_num_employees_ranges\": [\n    \"1,10\"\n  ],\n  \"organization_locations\": [\n    \"{{ $json.organization_locations[0] }}\"\n  ],\n  \"page\": 5,\n  \"per_page\": 100\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -624,
+        1648
+      ],
+      "id": "fd0e8347-178f-496c-bde3-6820ce0dab91",
+      "name": "HTTP Request19",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yZKjVoSHnkSA23WJ",
+          "name": "Organiztion Search Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// This node receives the direct JSON output from the Apollo Organization Search API\nconst apolloResponse = $input.first().json;\n\nconst outputData = [];\n\n// Retrieve uniqueResearchId (from your prior \"Clean AI Output\" node)\nconst cleanAiOutput = $('Code - Clean AI Output').first().json;\nconst uniqueResearchId = cleanAiOutput.uniqueResearchId || ('UnknownTopic-' + new Date().getTime());\n\nconst processedOrganizationIds = new Set();\n\n// These are your original 63 headers - DO NOT CHANGE THEM\nconst targetHeaders = [\n  'First Name', 'Last Name', 'Title', 'Company', 'Company Name for Emails', 'Email', 'Email Status',\n  'Primary Email Source', 'Email Confidence', 'Primary Email Catch-all Status', 'Primary Email Last Verified At',\n  'Seniority', 'Departments', 'Contact Owner', 'Work Direct Phone', 'Home Phone', 'Mobile Phone',\n  'Corporate Phone', 'Other Phone', 'Stage', 'Lists', 'Last Contacted', 'Account Owner', '# Employees',\n  'Industry', 'Keywords', 'Person Linkedin Url', 'Website', 'Company Linkedin Url', 'Facebook Url',\n  'Twitter Url', 'City', 'State', 'Country', 'Company Address', 'Company City', 'Company State',\n  'Company Country', 'Company Phone', 'SEO Description', 'Technologies', 'Annual Revenue', 'Total Funding',\n  'Latest Funding', 'Latest Funding Amount', 'Last Raised At', 'Subsidiary of', 'Email Sent', 'Email Open',\n  'Email Bounced', 'Replied', 'Demoed', 'Number of Retail Locations', 'Apollo Contact Id', 'Apollo Account Id',\n  'Secondary Email', 'Secondary Email Source', 'Tertiary Email', 'Tertiary Email Source', 'Primary Intent Topic',\n  'Primary Intent Score', 'Secondary Intent Topic', 'Secondary Intent Score'\n];\n\n// Process each organization\nif (\n  apolloResponse &&\n  apolloResponse.organizations &&\n  Array.isArray(apolloResponse.organizations) &&\n  apolloResponse.organizations.length > 0\n) {\n  for (const org of apolloResponse.organizations) {\n    if (org.id && !processedOrganizationIds.has(org.id)) {\n\n      const newItem = {};\n\n      // Initialize all columns\n      for (const header of targetHeaders) {\n        newItem[header] = '';\n      }\n\n// --- Map the closest available fields ---\nnewItem['Company'] = org.name || '';\nnewItem['Company Name for Emails'] = org.name || '';\nnewItem['# Employees'] = org.num_employees || '';\nnewItem['Industry'] = org.industry || '';\n\n\n// Retrieve the search keywords from your cleanAiOutput\nconst searchKeywords = cleanAiOutput.q_organization_keyword_tags || [];\n\n// Join up to 20 keywords\nif (Array.isArray(searchKeywords) && searchKeywords.length > 0) {\n  // If there are more than 20, slice\n  newItem['Keywords'] = searchKeywords.slice(0, 20).join(', ');\n} else {\n  // Fallback if none exist\n  newItem['Keywords'] = '';\n}\n\n\n\nnewItem['Website'] = org.website_url || '';\nnewItem['Company Linkedin Url'] = org.linkedin_url || '';\nnewItem['Facebook Url'] = org.facebook_url || '';\nnewItem['Twitter Url'] = org.twitter_url || '';\nnewItem['Company Address'] = org.street_address || '';\nnewItem['Company City'] = org.city || '';\nnewItem['Company State'] = org.state || '';\nnewItem['Company Country'] = org.country || '';\nnewItem['Company Phone'] = org.phone || '';\nnewItem['SEO Description'] = org.seo_description || '';\nnewItem['Technologies'] = Array.isArray(org.technologies) ? org.technologies.join(', ') : (org.technologies || '');\nnewItem['Annual Revenue'] = org.organization_revenue_printed || (org.organization_revenue || '');\nnewItem['Number of Retail Locations'] = org.num_retail_locations || '';\nnewItem['Apollo Account Id'] = org.id || '';\nnewItem['Apollo Contact Id'] = ''; // No person here\n\n      // Push to output\n      outputData.push({ json: newItem });\n\n      processedOrganizationIds.add(org.id);\n    }\n  }\n}\n\n// Return final formatted rows\nreturn outputData;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        1648
+      ],
+      "id": "44dd23f7-aa4e-456d-bfc5-8dc45eceac7d",
+      "name": "Code - Process Apollo Data19",
+      "alwaysOutputData": true,
+      "executeOnce": false
+    }
+  ],
+  "pinData": {
+    "When Executed by Another Workflow": [
+      {
+        "json": {
+          "Research Topic": "Pet Clinics in UAE",
+          "Search Keywords": "Pets, vets, clinics"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Code - Clean AI Output": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request8",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request9",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request14",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request15",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request16",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request17",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request18",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request19",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request8": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data8": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "HTTP Request9": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data9": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "HTTP Request14": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data14",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data14": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "HTTP Request15": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data15",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data15": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent - KeywordGen",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent - KeywordGen": {
+      "main": [
+        [
+          {
+            "node": "Code - Clean AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "AI Agent - KeywordGen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Upload file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request16": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data16",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request17": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data17",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request18": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data18",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request19": {
+      "main": [
+        [
+          {
+            "node": "Code - Process Apollo Data19",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data16": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 6
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data17": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 7
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data18": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 8
+          }
+        ]
+      ]
+    },
+    "Code - Process Apollo Data19": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 9
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a2171602-a80a-4cbb-90f9-087defc96b78",
+  "meta": {
+    "instanceId": "43461cd0579eb39bb136f13e326653b2e60bf16e70f3126062643544064e7d85"
+  },
+  "id": "HDx06icTUtAFscO7",
+  "tags": []
+}
